@@ -1,0 +1,1672 @@
+<!DOCTYPE html>
+<!-- v2 - fresh build -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>👑 Clock The Queen</title>
+<script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js">
+// ── Sound Effects (Web Audio API — no files needed) ──────────────────────────
+const AudioCtx = window.AudioContext || window.webkitAudioContext;
+let audioCtx = null;
+
+function getCtx() {
+  if (!audioCtx) audioCtx = new AudioCtx();
+  return audioCtx;
+}
+
+function playTone(frequency, type, duration, volume=0.3, delay=0) {
+  try {
+    const ctx = getCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.type = type;
+    osc.frequency.setValueAtTime(frequency, ctx.currentTime + delay);
+    gain.gain.setValueAtTime(volume, ctx.currentTime + delay);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + delay + duration);
+    osc.start(ctx.currentTime + delay);
+    osc.stop(ctx.currentTime + delay + duration);
+  } catch(e) {}
+}
+
+function playNoise(duration, volume=0.15) {
+  try {
+    const ctx = getCtx();
+    const bufSize = ctx.sampleRate * duration;
+    const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+    const source = ctx.createBufferSource();
+    const gain = ctx.createGain();
+    source.buffer = buf;
+    source.connect(gain);
+    gain.connect(ctx.destination);
+    gain.gain.setValueAtTime(volume, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+    source.start();
+  } catch(e) {}
+}
+
+const SFX = {
+  // Asking a queen — soft shimmer
+  ask() {
+    playTone(440, 'sine', 0.08, 0.15);
+    playTone(600, 'sine', 0.06, 0.1,  0.06);
+    playTone(750, 'sine', 0.04, 0.07, 0.1);
+  },
+  // YES — ascending chime with extra bounce
+  yes() {
+    playTone(523,  'sine', 0.12, 0.22);
+    playTone(659,  'sine', 0.12, 0.22, 0.1);
+    playTone(784,  'sine', 0.12, 0.22, 0.2);
+    playTone(1047, 'sine', 0.14, 0.18, 0.3);
+  },
+  // NO — low thud + rattle
+  no() {
+    playTone(200, 'triangle', 0.15, 0.22);
+    playTone(150, 'triangle', 0.12, 0.18, 0.1);
+    playNoise(0.08, 0.06);
+  },
+  // Correct guess — full fanfare
+  correct() {
+    [523,659,784,1047,1319].forEach((f,i) => playTone(f, 'sine', 0.22, 0.28, i*0.09));
+  },
+  // Wrong guess — descending fail + noise hit
+  wrong() {
+    playTone(400, 'sawtooth', 0.1,  0.15);
+    playTone(300, 'sawtooth', 0.1,  0.15, 0.1);
+    playTone(200, 'sawtooth', 0.15, 0.15, 0.2);
+    playNoise(0.06, 0.08);
+  },
+  // Modal open — pop
+  pop() {
+    playTone(800,  'sine', 0.06, 0.15);
+    playTone(1000, 'sine', 0.04, 0.1, 0.05);
+  },
+  // Button click — tick
+  click() {
+    playTone(1200, 'sine', 0.04, 0.1);
+  },
+  // Queen pill selected — soft pluck
+  select() {
+    playTone(880,  'sine', 0.05, 0.12);
+    playTone(1100, 'sine', 0.04, 0.08, 0.04);
+  },
+  // Your turn starts — attention ping
+  turn() {
+    playTone(660,  'sine', 0.07, 0.18);
+    playTone(880,  'sine', 0.09, 0.2,  0.08);
+    playTone(1100, 'sine', 0.06, 0.15, 0.18);
+  },
+  // Blocked action — buzz
+  error() {
+    playTone(180, 'sawtooth', 0.08, 0.2);
+    playTone(160, 'sawtooth', 0.1,  0.18, 0.07);
+  },
+  // Queen revealed — sparkle cascade
+  reveal() {
+    [1047,1319,1568,1760].forEach((f,i) => playTone(f, 'sine', 0.15, 0.2, i*0.07));
+  },
+  // Someone joined — tada
+  joined() {
+    playTone(392, 'sine', 0.08, 0.2);
+    playTone(523, 'sine', 0.08, 0.2,  0.1);
+    playTone(659, 'sine', 0.12, 0.2,  0.18);
+    playTone(784, 'sine', 0.1,  0.2,  0.28);
+  },
+  // Power-up used — magic whoosh
+  powerup() {
+    playTone(400,  'sine', 0.06, 0.1);
+    playTone(600,  'sine', 0.07, 0.13, 0.06);
+    playTone(800,  'sine', 0.07, 0.13, 0.12);
+    playTone(1000, 'sine', 0.08, 0.13, 0.18);
+    playTone(1200, 'sine', 0.06, 0.1,  0.25);
+  },
+  // Lock category — satisfying confirm
+  lock() {
+    playTone(523, 'sine', 0.08, 0.2);
+    playTone(659, 'sine', 0.1,  0.2,  0.1);
+    playTone(784, 'sine', 0.08, 0.15, 0.22);
+  },
+  // Round / game start — dramatic three-hit buildup
+  round_start() {
+    playTone(330, 'triangle', 0.1,  0.2);
+    playTone(440, 'triangle', 0.1,  0.22, 0.12);
+    playTone(550, 'sine',     0.2,  0.28, 0.26);
+    playTone(660, 'sine',     0.25, 0.3,  0.42);
+  },
+  // Bonus pts awarded — golden shimmer
+  bonus() {
+    [784,988,1175,1568].forEach((f,i) => playTone(f,'sine',0.18,0.25,i*0.07));
+    setTimeout(()=>playTone(1760,'sine',0.2,0.2),350);
+  },
+  // Game over win — big victory fanfare
+  win() {
+    [523,659,784,659,784,1047,1319].forEach((f,i) => playTone(f,'sine',0.22,0.32,i*0.11));
+  },
+  // Game over lose — sad trombone + noise
+  lose() {
+    [400,350,300,250,200].forEach((f,i) => playTone(f,'sawtooth',0.18,0.2,i*0.14));
+    playNoise(0.12, 0.06);
+  },
+  // Short confirmation ping — modal close, copy, answer sent
+  ping() {
+    playTone(1320, 'sine', 0.05, 0.14);
+    playTone(1760, 'sine', 0.04, 0.1, 0.05);
+  },
+  // Dramatic category guess submit — builds up then hits
+  guess_submit() {
+    playTone(220, 'sine',     0.06, 0.15);
+    playTone(330, 'sine',     0.07, 0.18, 0.06);
+    playTone(440, 'sine',     0.08, 0.22, 0.13);
+    playTone(660, 'sine',     0.12, 0.28, 0.22);
+    playTone(880, 'triangle', 0.18, 0.3,  0.34);
+    playNoise(0.05, 0.12);
+  },
+  // Subtle screen-transition whoosh
+  swipe() {
+    playTone(600,  'sine', 0.04, 0.07);
+    playTone(800,  'sine', 0.04, 0.06, 0.04);
+    playTone(1000, 'sine', 0.03, 0.05, 0.08);
+  }
+};
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700&display=swap" rel="stylesheet">
+
+<style>
+:root {
+  --pink: #FF73EA;
+  --purple: #FF73EA;
+  --gold: #f5c518;
+  --bg: #f5f0e8;
+  --surface: #ffffff;
+  --surface2: #ede8df;
+  --text: #1a1a1a;
+  --muted: #999;
+  --border: #e8e2d9;
+  --green: #22c55e;
+  --red: #ef4444;
+  --card-h: 360px;
+  --card-w: 250px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--bg); font-family: 'DM Sans', sans-serif; color: var(--text); min-height: 100vh; }
+
+/* ── Keyframes ── */
+@keyframes fadeUp { from { opacity:0; transform:translateY(20px); } to { opacity:1; transform:translateY(0); } }
+@keyframes fadeIn { from { opacity:0; } to { opacity:1; } }
+@keyframes slideUp { from { opacity:0; transform:translateY(30px); } to { opacity:1; transform:translateY(0); } }
+@keyframes pop { 0%{transform:scale(0.5);opacity:0} 70%{transform:scale(1.1)} 100%{transform:scale(1);opacity:1} }
+@keyframes popIn { 0%{transform:scale(0.85);opacity:0} 60%{transform:scale(1.04)} 100%{transform:scale(1);opacity:1} }
+@keyframes tagPop { 0%{transform:scale(0);opacity:0} 60%{transform:scale(1.15)} 100%{transform:scale(1);opacity:1} }
+@keyframes scoreFlash { 0%{transform:scale(1)} 30%{transform:scale(1.35)} 60%{transform:scale(0.95)} 100%{transform:scale(1)} }
+@keyframes cardEntrance { 0%{transform:translateY(40px) rotate(-2deg);opacity:0} 70%{transform:translateY(-6px) rotate(0.5deg)} 100%{transform:translateY(0) rotate(0);opacity:1} }
+@keyframes turnPulse { 0%{opacity:0;transform:translateX(-8px)} 100%{opacity:1;transform:translateX(0)} }
+@keyframes shake { 0%,100%{transform:translateX(0)} 20%{transform:translateX(-6px)} 40%{transform:translateX(6px)} 60%{transform:translateX(-4px)} 80%{transform:translateX(4px)} }
+@keyframes shimmer { 0%{background-position:-200% center} 100%{background-position:200% center} }
+@keyframes floatUp { 0%{transform:translateY(0);opacity:1} 100%{transform:translateY(-40px);opacity:0} }
+@keyframes notifIn { 0%{transform:translateX(-50%) translateY(16px);opacity:0} 100%{transform:translateX(-50%) translateY(0);opacity:1} }
+
+/* ── Screens ── */
+.screen { display: none; }
+.screen.active { display: block; }
+/* Flex screens override */
+#s-lobby.active, #s-waiting.active, #s-setup.active, #s-end.active { display: flex; }
+
+/* ── Lobby ── */
+#s-lobby { min-height: 100vh; display: none; align-items: center; justify-content: center; background: var(--bg); }
+#s-lobby.active { display: flex; }
+.lobby-box { background: var(--surface); border-radius: 24px; padding: 48px 40px; width: 100%; max-width: 420px; box-shadow: 0 4px 40px rgba(0,0,0,.08);  }
+.lobby-title { font-family: 'Bebas Neue', sans-serif; font-size: 52px; letter-spacing: 2px; line-height: 1; margin-bottom: 4px; }
+.lobby-title span { color: var(--pink); }
+.lobby-sub { color: var(--muted); font-size: 13px; margin-bottom: 32px; letter-spacing: 1px; text-transform: uppercase; }
+.lbl { font-size: 11px; font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+.avatar-grid { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.avatar-opt { font-size: 24px; cursor: pointer; padding: 6px; border-radius: 10px; border: 2px solid transparent; transition: all .15s; line-height: 1; }
+.avatar-opt:hover { background: var(--surface2); }
+.avatar-opt.selected { border-color: var(--pink); background: #fff0f8; }
+.avatar-display { font-size: 28px; line-height: 1; }
+input[type=text] { width: 100%; border: 1.5px solid var(--border); border-radius: 12px; padding: 12px 14px; font-size: 15px; font-family: 'DM Sans', sans-serif; color: var(--text); background: var(--bg); outline: none; margin-bottom: 14px; transition: border-color .2s, box-shadow .2s; }
+input[type=text]:focus { border-color: var(--purple); box-shadow: 0 0 0 3px rgba(255,115,234,.15); }
+input[type=text]::placeholder { color: #bbb; }
+.btn { display: block; width: 100%; border: none; border-radius: 12px; padding: 13px 20px; font-size: 14px; font-weight: 700; cursor: pointer; font-family: 'DM Sans', sans-serif; transition: opacity .15s, transform .12s, box-shadow .15s; margin-bottom: 10px; }
+.btn:hover { opacity: .9; transform: translateY(-1px); box-shadow: 0 4px 16px rgba(0,0,0,.12); }
+.btn:active { transform: scale(.96) translateY(0); box-shadow: none; }
+.btn:last-child { margin-bottom: 0; }
+.btn-purple { background: var(--purple); color: #fff; }
+.btn-pink { background: var(--pink); color: #fff; }
+.btn-outline { background: transparent; border: 1.5px solid var(--border); color: var(--text); }
+.divider { text-align: center; color: var(--muted); font-size: 12px; margin: 4px 0 14px; }
+.code-box { background: #fdf2f8; border: 2px dashed var(--pink); border-radius: 12px; padding: 14px 18px; font-family: monospace; font-size: 12px; color: var(--pink); word-break: break-all; margin-bottom: 14px; text-align: center; letter-spacing: 1px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.spin { display: inline-block; width: 14px; height: 14px; border: 2px solid rgba(124,58,237,.2); border-top-color: var(--purple); border-radius: 50%; animation: spin 1s linear infinite; vertical-align: middle; margin-right: 6px; }
+
+/* ── Waiting screen ── */
+#s-waiting { min-height: 100vh; display: none; align-items: center; justify-content: center; }
+#s-waiting.active { display: flex; }
+
+/* ── Setup screen ── */
+#s-setup { min-height: 100vh; display: none; align-items: center; justify-content: center; background: var(--bg); }
+#s-setup.active { display: flex; }
+.setup-box { background: var(--surface); border-radius: 24px; padding: 40px; width: 100%; max-width: 460px; box-shadow: 0 4px 40px rgba(0,0,0,.08); }
+.chip { display: inline-block; border-radius: 100px; padding: 6px 14px; font-size: 12px; font-weight: 600; cursor: pointer; border: 1.5px solid var(--border); color: var(--muted); background: var(--bg); margin: 3px; transition: all .15s; }
+.chip:hover, .chip.on { background: var(--pink); color: #fff; border-color: var(--pink); }
+
+/* ── Game layout ── */
+#s-game { min-height: 100vh; display: none; background: var(--bg); }
+#s-game.active { display: block; }
+.game-wrap { max-width: 1100px; margin: 0 auto; padding: 24px 20px; display: grid; grid-template-columns: 280px 1fr 220px; gap: 20px; align-items: start; }
+
+/* ── Left column ── */
+.left-col { display: flex; flex-direction: column; gap: 14px; }
+.panel { background: var(--surface); border-radius: 18px; padding: 20px; border: 1px solid var(--border); }
+.panel-title { font-size: 17px; font-weight: 700; margin-bottom: 14px; }
+.guess-btn { width: 100%; background: #FF73EA; border: none; border-radius: 12px; padding: 12px; font-size: 14px; font-weight: 700; cursor: pointer; font-family: 'DM Sans', sans-serif; color: #fff; transition: all .15s; }
+.guess-btn:hover:not(:disabled) { opacity: .88; }
+.guess-btn:disabled { opacity: .35; cursor: default; background: #ddd; color: #999; }
+.pu-btn { width: 100%; background: var(--surface2); border: 1.5px solid var(--border); border-radius: 10px; padding: 10px 14px; font-size: 13px; font-weight: 600; cursor: pointer; font-family: 'DM Sans', sans-serif; color: var(--text); margin-bottom: 8px; text-align: left; transition: all .15s; display: flex; justify-content: space-between; align-items: center; }
+.pu-btn:hover:not(:disabled) { border-color: var(--purple); color: var(--purple); }
+.pu-btn:disabled { opacity: .4; cursor: not-allowed; }
+.pu-cost { font-size: 11px; font-weight: 700; color: var(--muted); background: var(--bg); border-radius: 6px; padding: 2px 7px; }
+
+/* ── Center column ── */
+.center-col { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.turn-label { font-size: 13px; font-weight: 600; color: var(--muted); letter-spacing: .5px; height: 20px; transition: all .3s; }
+.turn-label.active { color: var(--pink); }
+
+/* ── Stacked cards ── */
+.card-stack { position: relative; width: var(--card-w); height: var(--card-h); margin: 0 auto; }
+.card-shadow { position: absolute; width: 100%; height: 100%; border-radius: 24px; }
+.card-shadow-2 { background: #DBD1EC; transform: rotate(-6deg) translate(-6px, 8px); }
+.card-shadow-1 { background: #F5D4F2; transform: rotate(4deg) translate(8px, 12px); }
+.card-main { position: relative; width: 100%; height: 100%; border-radius: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; box-shadow: 0 12px 40px rgba(0,0,0,.12); transition: background .4s ease; outline: 2px solid #fff; outline-offset: -2px; }
+.card-season-label { font-family: 'DM Sans', sans-serif; font-weight: 700; font-size: 11px; letter-spacing: 2px; text-transform: uppercase; opacity: 0.7; position: absolute; top: 20px; left: 24px; }
+.card-queen-name { font-family: 'Bebas Neue', sans-serif; font-size: 42px; letter-spacing: 2px; text-align: center; padding: 20px 20px 0; line-height: 1.1; }
+.card-question { font-size: 64px; }
+.card-result { font-family: 'Bebas Neue', sans-serif; font-size: 52px; letter-spacing: 3px; }
+.card-result.correct { color: var(--green); }
+.card-result.wrong { color: var(--red); }
+/* Default idle card color */
+.card-main.idle { background: #FFFFFF; }
+/* Flipping animation kept for back */
+.card-3d { width: 100%; height: 100%; position: relative; transform-style: preserve-3d; transition: transform .55s cubic-bezier(.4,0,.2,1); border-radius: 24px; }
+.card-3d.flipped { transform: rotateY(180deg); }
+.card-face { position: absolute; width: 100%; height: 100%; backface-visibility: hidden; border-radius: 24px; display: flex; align-items: center; justify-content: center; flex-direction: column; }
+.card-front { background: transparent; }
+.card-back { background: white; box-shadow: 0 12px 40px rgba(0,0,0,.12); transform: rotateY(180deg); }
+
+/* ── "Can I have" box ── */
+.ask-box { background: var(--surface); border-radius: 18px; padding: 20px; border: 1px solid var(--border); width: 100%; max-width: 320px; margin-top: 24px;  }
+.ask-box-title { font-size: 15px; font-weight: 700; margin-bottom: 12px; }
+.ask-input-wrap { position: relative; margin-bottom: 10px; }
+.ask-input-wrap input { margin-bottom: 0; background: var(--bg); }
+.ask-submit { width: 100%; background: #FF73EA; color: #fff; border: none; border-radius: 10px; padding: 11px; font-size: 13px; font-weight: 700; cursor: pointer; font-family: 'DM Sans', sans-serif; margin-bottom: 10px; transition: all .15s; }
+.ask-submit:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 4px 16px rgba(255,115,234,.4); }
+.ask-submit:active { transform: scale(.97); }
+.ask-submit:hover:not(:disabled) { opacity: .88; }
+.ask-submit:disabled { opacity: .35; cursor: default; }
+.queens-grid { display: flex; flex-wrap: wrap; gap: 4px; max-height: 200px; overflow-y: auto; }
+
+/* Queen pills */
+.s1{--qc:#f4a8de;--qt:#6a003a}.s2{--qc:#a8c4f4;--qt:#0a2a6a}.s3{--qc:#c4a8f4;--qt:#3a0a6a}.s4{--qc:#a8e8f4;--qt:#004a5a}.s5{--qc:#b8f4d0;--qt:#004a20}.s6{--qc:#a8b4f4;--qt:#0a1a6a}.s7{--qc:#e4a8f4;--qt:#5a006a}.s8{--qc:#c0d4f7;--qt:#0a2a6a}.s9{--qc:#d4c0f7;--qt:#3a0a6a}.s10{--qc:#b8a8f4;--qt:#2a006a}.s11{--qc:#a8f4dc;--qt:#00503a}.s12{--qc:#f4b8e8;--qt:#6a0040}.s13{--qc:#b4c4f4;--qt:#0a1a6a}.s14{--qc:#f4c0f0;--qt:#6a0060}.s15{--qc:#a8c8f4;--qt:#0a2a5a}.s16{--qc:#d4a8f4;--qt:#4a006a}.s17{--qc:#a8f4c8;--qt:#00503a}.s18{--qc:#c8a8f4;--qt:#3a006a}
+.qpill { background: var(--qc); color: var(--qt,#fff); border: none; border-radius: 6px; padding: 4px 8px; font-size: 11px; font-family: 'DM Sans', sans-serif; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; transition: all .15s; }
+.qpill:hover:not(:disabled) { filter: brightness(.88); transform: translateY(-2px); box-shadow: 0 3px 8px rgba(0,0,0,.15); }
+.qpill:disabled { opacity: .25; cursor: default; }
+.qpill.selected-queen { filter: brightness(.78); box-shadow: inset 0 0 0 2px rgba(0,0,0,.15); }
+.qpill.asked-yes { filter: brightness(.85); }
+.qpill.asked-no { opacity: .2; }
+.qpill.opp-asked { }
+.spill { background: rgba(0,0,0,.25); border-radius: 3px; padding: 1px 4px; font-size: 9px; font-family: monospace; }
+
+/* ── Yes/No answer box (when opponent asks me) ── */
+.answer-overlay { background: var(--surface); border: none; border-radius: 18px; padding: 20px; width: 100%; max-width: 320px; box-shadow: 0 4px 24px rgba(0,0,0,.08); margin-top: 16px;  }
+.answer-overlay .q-name { font-family: 'Bebas Neue', sans-serif; font-size: 36px; letter-spacing: 2px; margin: 8px 0 4px; }
+.answer-overlay .cat-hint { font-size: 12px; color: var(--muted); margin-bottom: 14px; }
+.yn-row { display: flex; gap: 10px; }
+.yn-row button { flex: 1; border: none; border-radius: 10px; padding: 12px; font-size: 14px; font-weight: 700; cursor: pointer; font-family: 'DM Sans', sans-serif; transition: opacity .15s; }
+.yn-yes { background: var(--green); color: #fff; }
+.yn-no { background: var(--surface2); color: var(--text); border: 1.5px solid var(--border) !important; }
+
+/* Guess modal overlay */
+.guess-modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 100; align-items: center; justify-content: center; }
+.guess-modal.open { display: flex; }
+.guess-modal-box { background: var(--surface); border-radius: 20px; padding: 32px; width: 100%; max-width: 380px; box-shadow: 0 20px 60px rgba(0,0,0,.2); }
+.guess-modal-box h3 { font-size: 18px; font-weight: 700; margin-bottom: 4px; }
+.guess-modal-box input { margin-bottom: 12px; margin-top: 10px; }
+.guess-modal-row { display: flex; gap: 10px; }
+.guess-modal-row .btn { margin-bottom: 0; flex: 1; }
+
+/* Confirm guess modal (opponent's side) */
+.confirm-modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 100; align-items: center; justify-content: center; }
+.confirm-modal.open { display: flex; animation: fadeIn .2s ease; }
+.confirm-modal-box {  }
+.confirm-modal-box { background: var(--surface); border-radius: 20px; padding: 32px; width: 100%; max-width: 380px; box-shadow: 0 20px 60px rgba(0,0,0,.2); }
+.confirm-modal-box .guess-display { font-family: 'Bebas Neue', sans-serif; font-size: 38px; letter-spacing: 2px; color: var(--purple); margin: 10px 0; }
+.confirm-modal-box .my-cat { font-size: 12px; color: var(--muted); margin-bottom: 18px; }
+.confirm-row { display: flex; gap: 10px; }
+.confirm-row .btn { margin-bottom: 0; flex: 1; }
+
+/* ── Right column ── */
+.right-col { display: flex; flex-direction: column; gap: 12px; }
+.scores-title { font-size: 13px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+.score-card { background: var(--surface); border: 1.5px solid var(--border); border-radius: 16px; padding: 16px; text-align: center; transition: border-color .2s; }
+.score-card.me { border-color: var(--pink); background: #fff0f5; }
+.score-card .sc-name { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+.score-card .sc-pts { font-family: 'Bebas Neue', sans-serif; font-size: 42px; line-height: 1; }
+.score-card .sc-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.queen-tags { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 8px; justify-content: center; }
+.pu-log-entry { font-size: 10px; color: var(--muted); margin-top: 6px; text-align: left; line-height: 1.5; border-top: 1px solid var(--border); padding-top: 5px; width: 100%; }
+.pu-log-entry .pu-log-q { font-weight: 600; color: var(--text); }
+.pu-log-entry .pu-log-a { color: var(--pink); }
+.qtag { font-size: 10px; font-weight: 600; padding: 2px 7px; border-radius: 100px; }
+.qtag.yes { background: #dcfce7; color: #15803d; }
+.qtag.no { background: #fee2e2; color: #b91c1c; }
+
+/* ── Notification ── */
+@keyframes slideUp { from { opacity: 0; transform: translateX(-50%) translateY(12px); } to { opacity: 1; transform: translateX(-50%) translateY(0); } }
+.notif { position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%); border-radius: 100px; padding: 10px 22px; font-size: 13px; font-weight: 700; z-index: 999; animation: slideUp .25s ease; white-space: nowrap; box-shadow: 0 4px 20px rgba(0,0,0,.15); }
+
+/* ── End screen ── */
+#s-end { min-height: 100vh; display: none; align-items: center; justify-content: center; }
+#s-end.active { display: flex; }
+.end-box { background: var(--surface); border-radius: 24px; padding: 48px 40px; width: 100%; max-width: 420px; box-shadow: 0 4px 40px rgba(0,0,0,.08); text-align: center; }
+.pu-entry { font-size: 11px; padding: 6px 0; border-bottom: 1px solid var(--border); line-height: 1.5; }
+.pu-entry:last-child { border-bottom: none; }
+.pu-entry .pu-who { font-weight: 700; }
+.pu-entry .pu-ans { color: var(--pink); font-weight: 600; }
+.end-crown { font-size: 64px; margin-bottom: 16px; }
+#re-sc-me.winner, #re-sc-opp.winner { border: 2px solid var(--gold); background: #fffbeb; }
+.end-title { font-family: 'Bebas Neue', sans-serif; font-size: 52px; letter-spacing: 2px; margin-bottom: 8px; }
+.end-scores { display: flex; gap: 14px; justify-content: center; margin: 24px 0; }
+.end-sc { border: 1.5px solid var(--border); border-radius: 14px; padding: 14px 20px; min-width: 130px; }
+.end-sc.winner { border-color: var(--gold); background: #fffbeb; }
+.end-sc .esc-name { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+.end-sc .esc-pts { font-family: 'Bebas Neue', sans-serif; font-size: 36px; }
+
+@media (max-width: 900px) {
+  .game-wrap { grid-template-columns: 1fr; }
+  .center-col { order: -1; }
+}
+</style>
+</head>
+<body>
+
+<!-- ══ LOBBY ══ -->
+<div id="s-lobby" class="screen active">
+  <div class="lobby-box">
+    <div class="lobby-title" style="text-align:center"><span style="display:block;margin-bottom:12px">👑</span>Clock<br>The <span>Queen</span></div>
+    <div class="lobby-sub" style="text-align:center">A Drag Race guessing game · US S1–S18</div>
+    <div class="lbl">Pick your look</div>
+    <div class="avatar-grid" id="avatar-grid"></div>
+    <div class="lbl">Your name</div>
+    <input type="text" id="myname" placeholder="Who's that? 💅" maxlength="24">
+    <div class="lbl">Game format</div>
+    <div style="display:flex;gap:8px;margin-bottom:14px">
+      <button class="chip on" id="rounds-1" onclick="setRounds(1,this)">1 Round</button>
+      <button class="chip" id="rounds-3" onclick="setRounds(3,this)">3 Rounds</button>
+    </div>
+    <button class="btn btn-purple" onclick="createRoom()">✨ Open the Werkroom</button>
+    <div class="divider">— or crash someone's party —</div>
+    <div class="lbl">Werkroom code</div>
+    <input type="text" id="joincode" placeholder="Paste the code here">
+    <button class="btn btn-pink" onclick="joinRoom()">💃 Walk In</button>
+  </div>
+</div>
+
+<!-- ══ WAITING ══ -->
+<div id="s-waiting" class="screen">
+  <div class="lobby-box" style="text-align:center">
+    <div style="font-size:36px;margin-bottom:8px">🎀✨🎀</div>
+    <div class="lobby-title" style="font-size:38px;margin-bottom:8px">Your werkroom is <span style="color:var(--pink)">open!</span></div>
+    <div style="color:var(--muted);font-size:13px;margin-bottom:16px">Share your werkroom code:</div>
+    <div class="code-box" id="roomcode">Generating...</div>
+    <button class="btn btn-purple" onclick="copyCode()">📋 Copy the code</button>
+    <div style="color:var(--muted);font-size:13px;margin-top:12px"><span class="spin"></span>Waiting for this bitch to walk in...</div>
+  </div>
+</div>
+
+<!-- ══ SETUP ══ -->
+<div id="s-setup" class="screen">
+  <div class="setup-box">
+    <div style="font-family:'Bebas Neue',sans-serif;font-size:36px;letter-spacing:2px;margin-bottom:4px">Announce Your <span style="color:var(--pink)">Category</span></div>
+    <div style="color:var(--muted);font-size:13px;margin-bottom:24px">🤫 Your competitor won't see this</div>
+    <div class="lbl">Your category</div>
+    <input type="text" id="catinput" placeholder="e.g. Queens who lipsync for their life..." maxlength="60">
+    <button class="btn btn-purple" id="lockbtn" onclick="lockCat()">Lock it 🔒</button>
+    <div id="su-wait" style="display:none;text-align:center;padding:10px 0;color:var(--muted);font-size:13px">
+      <span class="spin"></span>Waiting for her to announce her category...
+    </div>
+    <div style="display:flex;gap:16px;justify-content:center;align-items:center;margin-top:16px">
+      <div style="text-align:center;font-size:13px"><span id="su-mn" style="font-weight:700;color:var(--text)"></span></div>
+      <div style="color:var(--muted);font-size:12px;font-weight:600">vs</div>
+      <div style="text-align:center;font-size:13px"><span id="su-on" style="font-weight:700;color:var(--text)"></span></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ GAME ══ -->
+<div id="s-game" class="screen">
+
+  <div class="game-wrap">
+
+    <!-- LEFT: Guess + Power-ups -->
+    <div class="left-col">
+      <div class="panel">
+        <div class="panel-title" style="text-align:center">Think you know<br>the category?</div>
+        <button class="guess-btn" id="guess-open-btn" onclick="openGuessModal()" disabled>Clock it!💥</button>
+        <div style="font-size:11px;color:var(--muted);text-align:center;margin-top:6px;line-height:1.4">Correct guess = winner, babe 👑 Wrong guess = -3 pts. 3 wrong guesses = sashay away.</div>
+      </div>
+      <div class="panel">
+        <div class="panel-title" style="margin-bottom:2px">✨ Power-ups, baby</div>
+        <div style="font-size:11px;color:var(--muted);margin-bottom:10px">One per turn.</div>
+        <button class="pu-btn" id="pu-clarify-btn" onclick="usePowerup('clarify')">☕️ Ask a question... <span class="pu-cost">2 pts</span></button>
+        <button class="pu-btn" id="pu-name-btn" onclick="usePowerup('name')">👑 Reveal the queen <span class="pu-cost">3 pts</span></button>
+        <div id="pu-used-label" style="display:none;font-size:11px;color:var(--muted);margin-top:8px;text-align:center">✅ Power-up used this turn</div>
+      </div>
+
+    </div>
+
+    <!-- CENTER: Card + Ask box -->
+    <div class="center-col">
+      <!-- Player name + turn label -->
+      <div style="text-align:center;margin-bottom:6px">
+        <div style="font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--muted);margin-bottom:2px">Playing</div>
+        <div style="font-size:32px;line-height:1;margin-bottom:2px" id="center-avatar">🎭</div>
+        <div style="font-family:'Bebas Neue',sans-serif;font-size:28px;letter-spacing:1px" id="center-playername">—</div>
+      </div>
+
+
+      <div id="round-indicator" style="display:none;font-size:11px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--pink);margin-bottom:2px">ROUND <span id="round-num">1</span> / <span id="round-total">3</span></div>
+      <div class="turn-label" id="turn-label">—</div>
+
+      <!-- Stacked cards -->
+      <div class="card-stack">
+        <div class="card-shadow card-shadow-2"></div>
+        <div class="card-shadow card-shadow-1"></div>
+        <div class="card-main idle" id="card-main">
+          <div class="card-3d" id="main-card">
+            <div class="card-face card-front" id="card-front">
+              <div class="card-season-label" id="card-season-label"></div>
+              <div class="card-question" id="card-front-content">?</div>
+            </div>
+            <div class="card-face card-back" id="card-back">
+              <div id="card-back-content"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Ask box (only shown on my turn) -->
+      <div class="ask-box" id="ask-box">
+        <div class="ask-box-title">Choose a bitch</div>
+        <input type="text" id="qsearch" placeholder="Search for a queen..." oninput="renderGrid()">
+        <button class="ask-submit" id="ask-submit-btn" onclick="submitAsk()" disabled>Take a guess 👑</button>
+        <div class="queens-grid" id="qgrid"></div>
+      </div>
+
+      <!-- Answer box (shown when opponent asks me) -->
+      <div class="answer-overlay" id="answer-box" style="display:none">
+        <div style="font-size:12px;font-weight:600;color:var(--pink)" id="ans-from"></div>
+        <div class="q-name" id="ans-queen"></div>
+        <div class="cat-hint">Your category: <strong id="ans-my-cat"></strong></div>
+        <div style="font-size:14px;font-weight:700;margin-bottom:12px" id="ans-question"></div>
+        <input type="text" id="ans-comment" placeholder="Any tea? Add a comment (optional)" maxlength="80" style="margin-bottom:10px;font-size:13px">
+        <div class="yn-row">
+          <button class="yn-yes" onclick="replyToAsk(true)">✅ Yes</button>
+          <button class="yn-no" onclick="replyToAsk(false)">No ❌</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: Scores -->
+    <div class="right-col">
+      <div class="scores-title">The Scoreboard</div>
+      <div class="score-card me" id="sc-me">
+        <div class="avatar-display" id="sc-myavatar">🎭</div>
+        <div class="sc-name" id="sc-myname">—</div>
+        <div class="sc-pts" id="sc-mypts">0</div>
+        <div class="sc-sub">pts</div>
+        <div class="queen-tags" id="sc-mytags"></div>
+        <div id="sc-my-pu-log"></div>
+      </div>
+      <div class="score-card" id="sc-opp">
+        <div class="avatar-display" id="sc-oppavatar">🎭</div>
+        <div class="sc-name" id="sc-oppname">—</div>
+        <div class="sc-pts" id="sc-opppts">0</div>
+        <div class="sc-sub">pts</div>
+        <div class="queen-tags" id="sc-opptags"></div>
+        <div id="sc-opp-pu-log"></div>
+      </div>
+      <div class="panel" id="pu-history-panel" style="display:none">
+        <div class="panel-title" style="font-size:13px">✨ Power-up history</div>
+        <div id="pu-history-list"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ GUESS MODAL ══ -->
+<div class="guess-modal" id="guess-modal">
+  <div class="guess-modal-box">
+    <h3>Guess the category 🎯</h3>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:10px;margin-top:4px">Each wrong guess is -3 pts · <strong id="gm-wrong">0</strong>/3 wrong guesses so far</div>
+    <input type="text" id="guess-inp" placeholder="Say it, babe...">
+    <div class="guess-modal-row">
+      <button class="btn btn-outline" onclick="closeGuessModal()">Cancel</button>
+      <button class="btn btn-purple" onclick="submitGuess()">Clock it!</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ CONFIRM GUESS MODAL (opponent side) ══ -->
+<div class="confirm-modal" id="confirm-modal">
+  <div class="confirm-modal-box">
+    <div style="font-size:13px;font-weight:600;color:var(--muted)" id="cm-from"></div>
+    <div class="guess-display" id="cm-guess"></div>
+    <div class="my-cat">Your category: <strong id="cm-mycat"></strong></div>
+    <div class="confirm-row">
+      <button class="btn btn-pink" onclick="replyToGuess(true)">✅ Correct!</button>
+      <button class="btn btn-outline" onclick="replyToGuess(false)">❌ Wrong</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ CLARIFY SEND MODAL (buyer types question) ══ -->
+<div class="confirm-modal" id="clarify-send-modal">
+  <div class="confirm-modal-box" style="max-width:420px">
+    <div style="font-size:16px;font-weight:700;color:var(--pink);margin-bottom:16px">🔍 Spill some tea</div>
+    <input type="text" id="pu-clarify-input" placeholder="e.g. Are all your queens from the same season?" maxlength="80" style="margin-bottom:14px">
+    <button class="btn btn-pink" onclick="sendClarifyQ()" style="margin-bottom:10px">Spill it! ☕</button>
+    <button class="btn btn-outline" onclick="$('clarify-send-modal').classList.remove('open')" style="margin-bottom:0">Cancel</button>
+  </div>
+</div>
+
+<!-- ══ CLARIFY ANSWER MODAL (opponent answers) ══ -->
+<div class="confirm-modal" id="clarify-answer-modal">
+  <div class="confirm-modal-box">
+    <div style="font-size:13px;font-weight:600;color:#0097a7;margin-bottom:6px" id="clarify-q-display-from"></div>
+    <div style="font-size:16px;font-weight:700;margin-bottom:4px" id="clarify-q-display"></div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:16px">Answer honestly!</div>
+    <input type="text" id="clarify-answer-input" placeholder="Your answer...">
+    <button class="btn btn-pink" onclick="sendClarifyAnswer()" style="margin-bottom:0">Send Answer</button>
+  </div>
+</div>
+
+<!-- ══ WAITING FOR POWER-UP RESPONSE ══ -->
+<div class="confirm-modal" id="pu-waiting-modal">
+  <div class="confirm-modal-box" style="text-align:center">
+    <div style="font-size:36px;margin-bottom:12px" id="pu-waiting-icon">👑</div>
+    <div style="font-size:16px;font-weight:700;margin-bottom:8px" id="pu-waiting-title">Waiting...</div>
+    <div style="font-size:13px;color:var(--muted)" id="pu-waiting-sub"></div>
+    <div style="margin-top:16px"><span class="spin"></span></div>
+  </div>
+</div>
+
+<!-- ══ NAME ONE QUEEN MODAL (opponent must name a queen) ══ -->
+<div class="confirm-modal" id="name-queen-modal">
+  <div class="confirm-modal-box" style="max-width:420px">
+    <div style="font-size:13px;font-weight:600;color:var(--pink);margin-bottom:6px" id="name-queen-from"></div>
+    <div style="font-size:14px;margin-bottom:14px">Name one of your girls. She'll be marked ✅ on their card — and it counts as your turn.</div>
+    <input type="text" id="name-queen-search" placeholder="Search for a queen..." oninput="renderNameGrid()" style="margin-bottom:8px">
+    <div id="name-queen-grid" style="display:flex;flex-wrap:wrap;gap:4px;max-height:180px;overflow-y:auto;margin-bottom:12px;padding:2px"></div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:10px">She's selected: <strong id="name-queen-selected" style="color:var(--pink)">none</strong></div>
+    <button class="btn btn-pink" id="name-queen-confirm" onclick="sendNamedQueen()" disabled style="margin-bottom:0">Reveal the queen 👑</button>
+  </div>
+</div>
+
+<!-- ══ QUEEN REVEAL MODAL (shown to buyer after opponent names) ══ -->
+<div class="confirm-modal" id="queen-reveal-modal">
+  <div class="confirm-modal-box" style="text-align:center">
+    <div style="font-size:13px;font-weight:600;color:#22c55e;margin-bottom:12px;letter-spacing:1px;text-transform:uppercase">👑 Queen revealed!</div>
+    <div style="font-family:'Bebas Neue',sans-serif;font-size:48px;letter-spacing:3px;color:var(--text);line-height:1.1;margin-bottom:8px" id="reveal-queen-name"></div>
+    <div style="font-size:13px;color:var(--muted);margin-bottom:24px" id="reveal-queen-sub"></div>
+    <button class="btn btn-pink" onclick="closeReveal()" style="margin-bottom:0">Condragulations — now go clock the category! 🎯</button>
+  </div>
+</div>
+
+<!-- ══ CLARIFY ANSWER REVEAL MODAL ══ -->
+<div class="confirm-modal" id="clarify-reveal-modal">
+  <div class="confirm-modal-box" style="text-align:center">
+    <div style="font-size:13px;font-weight:600;color:#0097a7;margin-bottom:12px;letter-spacing:1px;text-transform:uppercase">☕ The tea has been spilled!</div>
+    <div style="font-size:13px;color:var(--muted);margin-bottom:8px" id="clarify-reveal-question"></div>
+    <div style="font-family:'Bebas Neue',sans-serif;font-size:38px;letter-spacing:2px;color:var(--text);line-height:1.1;margin-bottom:24px" id="clarify-reveal-answer"></div>
+    <button class="btn" style="background:var(--pink);color:#fff;margin-bottom:0" onclick="$('clarify-reveal-modal').classList.remove('open')">Yasss, got it! 💬</button>
+  </div>
+</div>
+
+<!-- ══ ROUND END MODAL ══ -->
+<div class="confirm-modal" id="round-end-modal">
+  <div class="confirm-modal-box" style="text-align:center">
+    <div style="font-size:52px;margin-bottom:10px" id="re-emoji"></div>
+    <div style="font-family:'Bebas Neue',sans-serif;font-size:44px;letter-spacing:2px;margin-bottom:6px" id="re-title"></div>
+    <div style="font-size:14px;color:var(--muted);margin-bottom:6px" id="re-cat-reveal"></div>
+    <div style="display:flex;gap:8px;justify-content:center;margin:16px 0 20px">
+      <div style="background:var(--surface2);border-radius:12px;padding:10px 18px;text-align:center;min-width:110px" id="re-sc-me">
+        <div style="font-size:11px;color:var(--muted);margin-bottom:2px" id="re-sc-me-name"></div>
+        <div style="font-family:'Bebas Neue',sans-serif;font-size:28px" id="re-sc-me-pts"></div>
+        <div style="font-size:11px;color:var(--muted)" id="re-sc-me-wins"></div>
+      </div>
+      <div style="background:var(--surface2);border-radius:12px;padding:10px 18px;text-align:center;min-width:110px" id="re-sc-opp">
+        <div style="font-size:11px;color:var(--muted);margin-bottom:2px" id="re-sc-opp-name"></div>
+        <div style="font-family:'Bebas Neue',sans-serif;font-size:28px" id="re-sc-opp-pts"></div>
+        <div style="font-size:11px;color:var(--muted)" id="re-sc-opp-wins"></div>
+      </div>
+    </div>
+    <div id="re-action"></div>
+  </div>
+</div>
+
+<!-- ══ GUESS RESULT MODAL ══ -->
+<div class="confirm-modal" id="guess-result-modal">
+  <div class="confirm-modal-box" style="text-align:center">
+    <div style="font-size:64px;margin-bottom:10px" id="gr-emoji"></div>
+    <div style="font-family:'Bebas Neue',sans-serif;font-size:52px;letter-spacing:3px;margin-bottom:8px" id="gr-title"></div>
+    <div style="font-size:14px;color:var(--muted);margin-bottom:24px" id="gr-sub"></div>
+    <button class="btn btn-purple" onclick="closeGuessResult()" style="margin-bottom:0">Another round?</button>
+  </div>
+</div>
+
+<!-- ══ END SCREEN ══ -->
+<div id="s-end" class="screen">
+  <div class="end-box">
+    <div class="end-crown">👑</div>
+    <div class="end-title" id="end-title">Game Over!</div>
+    <div style="color:var(--muted);font-size:14px;margin-bottom:4px" id="end-sub"></div>
+    <div class="end-scores">
+      <div class="end-sc" id="end-sc1">
+        <div class="esc-name" id="end-n1"></div>
+        <div class="esc-pts" id="end-p1"></div>
+        <div style="font-size:11px;color:var(--muted)">pts</div>
+      </div>
+      <div class="end-sc" id="end-sc2">
+        <div class="esc-name" id="end-n2"></div>
+        <div class="esc-pts" id="end-p2"></div>
+        <div style="font-size:11px;color:var(--muted)">pts</div>
+      </div>
+    </div>
+    <button class="btn btn-pink" onclick="anotherRound()">One More Time, Sis 🔄</button>
+    <button class="btn btn-outline" onclick="location.reload()" style="margin-top:4px">Start Fresh</button>
+  </div>
+</div>
+
+<script>
+const AVATARS = ['👑','🌈','🦋','🌸','💎','🫧','🌙','🍭','🤓','👾','😼','👠','🐥','🐁','🌹','🍓','🧿','🧙','💋','💩','🎃'];
+let myAvatar = '👑';
+let oppAvatar = '👑';
+
+function initAvatarGrid() {
+  const g = document.getElementById('avatar-grid');
+  if (!g) return;
+  g.innerHTML = '';
+  AVATARS.forEach(em => {
+    const b = document.createElement('button');
+    b.className = 'avatar-opt' + (em === myAvatar ? ' selected' : '');
+    b.textContent = em;
+    b.onclick = () => {
+      myAvatar = em;
+      document.querySelectorAll('.avatar-opt').forEach(x => x.classList.remove('selected'));
+      b.classList.add('selected');
+      SFX.select();
+    };
+    g.appendChild(b);
+  });
+}
+// Init on load
+document.addEventListener('DOMContentLoaded', initAvatarGrid);
+
+const QUEENS=[
+  ["Bebe Zahara Benet",1],["Nina Flowers",1],["Rebecca Glasscock",1],["Shannel",1],["Ongina",1],["Jade",1],["Akashia",1],["Tammie Brown",1],["Victoria Parker",1],
+  ["Tyra Sanchez",2],["Raven",2],["Jujubee",2],["Tatianna",2],["Pandora Boxx",2],["Jessica Wild",2],["Sahara Davenport",2],["Morgan McMichaels",2],["Sonique",2],["Mystique Summers Madison",2],["Nicole Paige Brooks",2],["Shangela Laquifa Wadley",2],
+  ["Raja",3],["Manila Luzon",3],["Alexis Mateo",3],["Yara Sofia",3],["Carmen Carrera",3],["Shangela",3],["Delta Work",3],["Stacy Layne Matthews",3],["Mariah",3],["India Ferrah",3],["Mimi Imfurst",3],["Phoenix",3],["Venus D-Lite",3],
+  ["Sharon Needles",4],["Chad Michaels",4],["Phi Phi O'Hara",4],["Latrice Royale",4],["Kenya Michaels",4],["Dida Ritz",4],["Willam",4],["Jiggly Caliente",4],["Milan",4],["Madame LaQueer",4],["The Princess",4],["Lashauwn Beyond",4],["Alisa Summers",4],
+  ["Jinkx Monsoon",5],["Alaska",5],["Roxxxy Andrews",5],["Detox",5],["Coco Montrese",5],["Alyssa Edwards",5],["Ivy Winters",5],["Jade Jolie",5],["Lineysha Sparx",5],["Honey Mahogany",5],["Vivienne Pinay",5],["Monica Beverly Hillz",5],["Serena ChaCha",5],["Penny Tration",5],
+  ["Bianca Del Rio",6],["Adore Delano",6],["Courtney Act",6],["Darienne Lake",6],["BenDeLaCreme",6],["Joslyn Fox",6],["Trinity K. Bonet",6],["Laganja Estranja",6],["Milk",6],["Gia Gunn",6],["April Carrión",6],["Vivacious",6],["Magnolia Crawford",6],["Kelly Mantle",6],
+  ["Violet Chachki",7],["Ginger Minj",7],["Pearl",7],["Kennedy Davenport",7],["Katya",7],["Trixie Mattel",7],["Miss Fame",7],["Jaidynn Diore Fierce",7],["Max",7],["Kandy Ho",7],["Mrs. Kasha Davis",7],["Jasmine Masters",7],["Sasha Belle",7],["Tempest DuJour",7],
+  ["Bob the Drag Queen",8],["Kim Chi",8],["Naomi Smalls",8],["Chi Chi DeVayne",8],["Derrick Barry",8],["Thorgy Thor",8],["Robbie Turner",8],["Acid Betty",8],["Naysha Lopez",8],["Cynthia Lee Fontaine",8],["Dax ExclamationPoint",8],["Laila McQueen",8],
+  ["Sasha Velour",9],["Peppermint",9],["Shea Coulée",9],["Trinity Taylor",9],["Alexis Michelle",9],["Nina Bo'Nina Brown",9],["Valentina",9],["Farrah Moan",9],["Aja",9],["Eureka",9],["Charlie Hides",9],["Kimora Blac",9],["Jaymes Mansfield",9],
+  ["Aquaria",10],["Eureka",10],["Kameron Michaels",10],["Asia O'Hara",10],["Miz Cracker",10],["Monét X Change",10],["The Vixen",10],["Monique Heart",10],["Blair St. Clair",10],["Mayhem Miller",10],["Dusty Ray Bottoms",10],["Yuhua Hamasaki",10],["Kalorie Karbdashian-Williams",10],["Vanessa Vanjie Mateo",10],
+  ["Yvie Oddly",11],["Brooke Lynn Hytes",11],["A'Keria C. Davenport",11],["Silky Nutmeg Ganache",11],["Vanessa Vanjie Mateo",11],["Nina West",11],["Shuga Cain",11],["Plastique Tiara",11],["Ra'Jah O'Hara",11],["Scarlet Envy",11],["Ariel Versace",11],["Mercedes Iman Diamond",11],["Honey Davenport",11],["Kahanna Montrese",11],["Soju",11],
+  ["Jaida Essence Hall",12],["Crystal Methyd",12],["Gigi Goode",12],["Sherry Pie",12],["Jackie Cox",12],["Heidi N Closet",12],["Widow Von'Du",12],["Jan",12],["Brita",12],["Aiden Zhane",12],["Nicky Doll",12],["Rock M. Sakura",12],["Dahlia Sin",12],
+  ["Symone",13],["Kandy Muse",13],["Gottmik",13],["Rosé",13],["Olivia Lux",13],["Utica Queen",13],["Tina Burner",13],["Denali",13],["Elliott with 2 Ts",13],["LaLa Ri",13],["Tamisha Iman",13],["Joey Jay",13],["Kahmora Hall",13],
+  ["Willow Pill",14],["Lady Camden",14],["Angeria Paris VanMicheals",14],["Bosco",14],["Daya Betty",14],["DeJa Skye",14],["Jorgeous",14],["Jasmine Kennedie",14],["Kerri Colby",14],["Maddy Morphosis",14],["Orion Story",14],["Kornbread 'The Snack' Jeté",14],["Alyssa Hunter",14],["June Jambalaya",14],
+  ["Sasha Colby",15],["Anetra",15],["Luxx Noir London",15],["Mistress Isabelle Brooks",15],["Loosey LaDuca",15],["Salina EsTitties",15],["Marcia Marcia Marcia",15],["Malaysia Babydoll Foxx",15],["Spice",15],["Jax",15],["Aura Mayari",15],["Robin Fierce",15],["Amethyst",15],["Sugar",15],["Princess Poppy",15],["Irene Dubois",15],
+  ["Nymphia Wind",16],["Sapphira Cristál",16],["Plane Jane",16],["Q",16],["Morphine Love Dion",16],["Dawn",16],["Mhi'ya Iman Le'Paige",16],["Plasma",16],["Xunami Muse",16],["Megami",16],["Geneva Karr",16],["Amanda Tori Meating",16],["Mirage",16],["Hershii LiqCour-Jeté",16],
+  ["Onya Nurve",17],["Jewels Sparkles",17],["Lexi Love",17],["Sam Star",17],["Suzie Toot",17],["Lana Ja'Rae",17],["Lydia B Kollins",17],["Arrietty",17],["Kori King",17],["Acacia Forgot",17],["Crystal Envy",17],["Hormona Lisa",17],["Joella",17],["Lucky Starzzz",17],
+  ["Myki Meeks",18],["Nini Coco",18],["Darlene Mitchell",18],["Juicy Love Dion",18],["Jane Don't",18],["Discord Addams",18],["Kenya Pleaser",18],["Athena Dion",18],["Mia Starr",18],["Vita VonTesse Starr",18],["Ciara Myst",18],["Briar Blush",18],["Mandy Mango",18],["DD Fuego",18]
+];
+
+let peer,conn,isHost=false,myRole='';
+let myName='',oppName='';
+let myCat='',myReady=false,oppReady=false;
+let previewMode=false;
+let totalRounds=1,currentRound=1;
+let roundWins={host:0,guest:0},roundBonusPts={host:0,guest:0};
+let turn='host'; // single source of truth: 'host' or 'guest'
+let pendingGuessResult=null;
+let myAsked={},oppAsked={};
+let pts={host:0,guest:0},wrong={host:0,guest:0};
+let selectedQueen=null,cardFlipped=false,puUsedThisTurn=false;
+
+const myTurn=()=>turn===myRole;
+const opp=()=>myRole==='host'?'guest':'host';
+const $=id=>document.getElementById(id);
+
+function show(id){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  $(id).classList.add('active');
+  if(['s-waiting','s-setup','s-game','s-end'].includes(id)) SFX.swipe();
+}
+function notif(msg,col='#7c3aed',ms=3000){let e=document.createElement('div');e.className='notif';e.textContent=msg;e.style.cssText=`background:${col};color:#fff;`;document.body.appendChild(e);setTimeout(()=>e.remove(),ms);}
+function send(o){if(previewMode){simulateOpponent(o);return;}if(conn&&conn.open)conn.send(JSON.stringify(o));}
+
+const PASTEL_CARD_COLORS=['#e8dff8','#f8d0d8','#d0e8f8','#d8f0e0','#f8e8d0','#e0d8f8','#f0e0f0','#d8f0f0'];
+const SEASON_NAMES={1:'Season 1',2:'Season 2',3:'Season 3',4:'Season 4',5:'Season 5',6:'Season 6',7:'Season 7',8:'Season 8',9:'Season 9',10:'Season 10',11:'Season 11',12:'Season 12',13:'Season 13',14:'Season 14',15:'Season 15',16:'Season 16',17:'Season 17',18:'Season 18'};
+const SEASON_CARD_COLORS={1:'#f7c0e8',2:'#c0d4f7',3:'#d4c0f7',4:'#c0f0f7',5:'#c0f7e0',6:'#c0c8f7',7:'#f0c0f7',8:'#c8d8f7',9:'#dcc8f7',10:'#d0c0f7',11:'#c0f7e8',12:'#f7c0ec',13:'#c8d0f7',14:'#f4c0f4',15:'#c0d8f7',16:'#e8c0f7',17:'#c0f0d8',18:'#d8c0f7'};
+let currentCardSeason=null;
+function setCardFront(txt,isName=true,season=null){
+  const f=$('card-front-content');
+  f.className=isName?'card-queen-name':'card-question';
+  f.textContent=txt;
+  const sl=$('card-season-label');
+  const cm=$('card-main');
+  if(isName&&season){
+    sl.textContent=SEASON_NAMES[season]||'';
+    cm.style.background=SEASON_CARD_COLORS[season]||'#e8dff8';
+    currentCardSeason=season;
+  } else {
+    sl.textContent='';
+    cm.style.background='#FFFFFF';
+    currentCardSeason=null;
+  }
+  if(cardFlipped){$('main-card').classList.remove('flipped');cardFlipped=false;}
+}
+function flipCard(txt,cls){
+  const b=$('card-back-content');b.className='card-result '+cls;b.textContent=txt;
+  $('main-card').classList.add('flipped');cardFlipped=true;
+  setTimeout(()=>{$('main-card').classList.remove('flipped');cardFlipped=false;},1800);
+}
+const IDLE_EMOJIS=['👀','🤔','💭','👻','🧐','🦄','🔭','🧩','🌚','🐟','🔮'];
+let _emojiIdx=0;
+function nextEmoji(){ _emojiIdx=(_emojiIdx+1)%IDLE_EMOJIS.length; return IDLE_EMOJIS[_emojiIdx]; }
+
+function resetCard(){
+  $('main-card').classList.remove('flipped');
+  cardFlipped=false;
+  const f=$('card-front-content');
+  f.className='card-question';
+  f.textContent=nextEmoji();
+  $('card-main').style.background='#FFFFFF';
+  $('card-season-label').textContent='';
+}
+
+function makePeer(){
+  return new Peer({
+    config: {
+      iceServers: [
+        {urls:'stun:stun.l.google.com:19302'},
+        {urls:'stun:stun1.l.google.com:19302'},
+        {urls:'stun:stun2.l.google.com:19302'},
+        {urls:'stun:global.stun.twilio.com:3478'}
+      ]
+    }
+  });
+}
+
+function createRoom(){
+  myName=$('myname').value.trim();
+  if(!myName){notif('You need a name, babe!','#ef4444');SFX.error();return;}
+  myName=$('myname').value.trim();
+  if(!myName){notif('You need a name, babe!','#ef4444');SFX.error();return;}
+  SFX.joined();
+  isHost=true;myRole='host';
+  peer=makePeer();
+  peer.on('open',id=>{$('roomcode').textContent=id;show('s-waiting');});
+  peer.on('connection',c=>{conn=c;c.on('open',()=>notif(myName+' IN THE HOUSE! 🎉','#22c55e'));c.on('data',d=>onMsg(JSON.parse(d)));});
+  peer.on('error',e=>{
+    if(e.type==='peer-unavailable') notif('No room found — check the code! 👀','#ef4444',5000);
+    else if(e.type==='network') notif('Connection lost, honey — check your wifi! 📡','#ef4444',5000);
+    else notif('Connection error: '+e.type,'#ef4444',5000);
+  });
+}
+function joinRoom(){
+  myName=$("myname").value.trim();
+  const code=$("joincode").value.trim();
+  if(!myName||!code){notif("Fill in name and code!","#ef4444");SFX.error();return;}
+  SFX.click();
+  isHost=false; myRole='guest';
+  peer=makePeer();
+  peer.on('open',()=>{
+    conn=peer.connect(code);
+    conn.on('open',()=>{setTimeout(()=>{send({t:'hello',name:myName,avatar:myAvatar});notif(myName+' IN THE HOUSE! 🎉','#22c55e');SFX.joined();},300);});
+    conn.on('data',d=>onMsg(JSON.parse(d)));
+    conn.on('error',()=>notif('Could not connect','#ef4444'));
+  });
+}
+function copyCode(){navigator.clipboard.writeText($('roomcode').textContent);notif('Tea copied! 📋','#FF73EA');SFX.ping();}
+
+function setRounds(n,el){
+  totalRounds=n;
+  document.querySelectorAll('#rounds-1,#rounds-3').forEach(b=>b.classList.remove('on'));
+  el.classList.add('on');
+  SFX.click();
+}
+
+// ── Preview Mode (solo, no network needed) ───────────────────────────────────
+function startPreview(){
+  previewMode=true;
+  myName=$('myname').value.trim()||'You';
+  oppName='Opponent';
+  currentRound=1; roundWins={host:0,guest:0}; roundBonusPts={host:0,guest:0};
+  myAvatar=myAvatar||'👑';
+  oppAvatar='💎';
+  isHost=true;
+  myRole='host';
+  SFX.joined();
+  notif('🔧 Preview mode — you play both sides!','#7c3aed',4000);
+  goSetup();
+}
+
+// Routes messages that would go over the network back as the "opponent"
+function simulateOpponent(m){
+  switch(m.t){
+    case 'ready':
+      oppReady=true; // checkBothReady() called right after in lockCat()
+      break;
+    case 'start':
+      break; // host calls goGame() directly
+
+    case 'ask':
+    case 'guess':
+      // Show the response UI (answer box / confirm modal) for the user to interact with
+      onMsg(m);
+      break;
+
+    case 'update':
+      // replyToAsk() already updated pts/tags on the responder side.
+      // Only apply the asker's feedback to avoid doubling pts & duplicate tags.
+      $('answer-box').style.display='none';
+      if(m.asker===myRole){
+        myAsked[m.queen]=m.ans;
+        addTag('sc-mytags',m.queen,m.ans,m.comment||'');
+        if(m.ans==='yes'){flipCard('Correct!','correct');notif('Yasss, got it! ✅ +1 pt','#22c55e');SFX.yes();}
+        else{flipCard('No!','wrong');notif('No honey ❌','#ef4444');SFX.no();}
+        if(m.comment) notif('💬 "'+m.comment+'"','#888',5000);
+      }
+      turn=m.newTurn;
+      updScores();renderGrid();applyTurn();
+      break;
+
+    case 'guess-update':
+      // replyToGuess() already updated pts. Just sync turn + show result once.
+      $('guess-modal').classList.remove('open');
+      $('confirm-modal').classList.remove('open');
+      turn=m.newTurn;
+      updScores();
+      showGuessResultModal(m.correct, m.guesser, m.gameOver, m.myCategory);
+      break;
+
+    case 'pu-clarify-req':
+    case 'pu-clarify-ans':
+    case 'pu-name-req':
+    case 'pu-name-ans':
+    case 'pu-log-add':
+    case 'pu-log-update-ans':
+    case 'another-round':
+    case 'next-round':
+      onMsg(m);
+      break;
+  }
+}
+
+function onMsg(m){
+  switch(m.t){
+    case 'hello': oppName=m.name; oppAvatar=m.avatar||'👑'; send({t:'welcome',name:myName,avatar:myAvatar}); notif(oppName+' IN THE HOUSE! 🎉','#22c55e');SFX.joined(); goSetup(); break;
+    case 'welcome': oppName=m.name; oppAvatar=m.avatar||'👑'; goSetup(); break;
+    case 'ready': oppReady=true; checkBothReady(); break;
+    case 'another-round':
+      pts={host:0,guest:0};wrong={host:0,guest:0};
+      currentRound=1;roundWins={host:0,guest:0};roundBonusPts={host:0,guest:0};
+      myReady=false;oppReady=false;myCat='';
+      $('end-sc1').classList.remove('winner');$('end-sc2').classList.remove('winner');
+      goSetup();
+      break;
+    case 'next-round':
+      myReady=false;oppReady=false;myCat='';
+      goSetup();
+      break;
+    case 'start': turn=m.turn; totalRounds=m.totalRounds||totalRounds; currentRound=m.currentRound||currentRound; goGame(); break;
+
+
+    case 'ask':
+      $('ask-box').style.display='none';
+      $('answer-box').style.display='block';
+      $('ans-from').textContent=oppName+' asks:';
+      $('ans-queen').textContent=m.queen;
+      $('ans-my-cat').textContent=myCat;
+      $('ans-question').textContent='Does '+m.queen+' fit your category?';
+      setCardFront(m.queen,true,m.season||null);
+      setLabel(false,oppName+"'s suggestion...");
+      break;
+
+    case 'update':
+      $('answer-box').style.display='none';
+      if(m.asker===myRole){
+        myAsked[m.queen]=m.ans;
+        addTag('sc-mytags',m.queen,m.ans,m.comment||'');
+        if(m.ans==='yes'){pts[myRole]++;flipCard('Correct!','correct');notif('Yasss, got it! ✅ +1 pt','#22c55e');SFX.yes();}
+        else{flipCard('No!','wrong');notif('No honey ❌','#ef4444');SFX.no();}
+        if(m.comment) notif('💬 "'+m.comment+'"','#888',5000);
+      } else {
+        oppAsked[m.queen]=m.ans;
+        addTag('sc-opptags',m.queen,m.ans,m.comment||'');
+        if(m.ans==='yes')pts[opp()]++;
+      }
+      turn=m.newTurn;
+      updScores();renderGrid();
+      applyTurn();
+      break;
+
+    case 'guess':
+      // Opponent guessing MY category
+      $('cm-from').textContent=oppName+' is guessing:';
+      $('cm-guess').textContent=m.guess;
+      $('cm-mycat').textContent=myCat;
+      $('confirm-modal').classList.add('open');
+      break;
+
+    case 'pu-clarify-req':
+      // Opponent wants me to answer a clarifying question
+      $('clarify-q-display-from').textContent=oppName+' asks:';
+      $('clarify-q-display').textContent='"'+m.question+'"';
+      $('clarify-answer-input').value='';
+      $('clarify-answer-modal').classList.add('open');
+      notif('🔍 '+oppName+' sent a clarifying question!','#00bcd4');
+      break;
+
+    case 'pu-clarify-ans':
+      // Got answer — close waiting modal, add full entry with Q+A together
+      $('pu-waiting-modal').classList.remove('open');
+      addPuHistory('🔍',myName,'Asked: "'+m.question+'"',oppName+' answered: "'+m.answer+'"');
+      addPuLog('sc-my-pu-log','🔍','"'+m.question+'"',oppName+' answered: "'+m.answer+'"');
+      send({t:'pu-log-update-ans',answer:m.answer,question:m.question});
+      $('clarify-reveal-question').textContent='"'+m.question+'"';
+      $('clarify-reveal-answer').textContent=m.answer;
+      $('clarify-reveal-modal').classList.add('open');
+      break;
+
+    case 'pu-name-req':
+      // Opponent wants me to name one queen
+      $('name-queen-from').textContent=oppName+' wants you to name one of your girls!';
+      selectedNameQueen=null;
+      $('name-queen-selected').textContent='none';
+      $('name-queen-confirm').disabled=true;
+      $('name-queen-search').value='';
+      $('name-queen-modal').classList.add('open');
+      renderNameGrid();
+      notif('👑 '+oppName+' wants you to name a queen!','#ff3d7f');
+      break;
+
+    case 'pu-name-ans':
+      $('pu-waiting-modal').classList.remove('open');
+      myAsked[m.queen]='yes';
+      addTag('sc-mytags',m.queen,'yes');
+      updScores(); renderGrid();
+      addPuHistory('👑',oppName,'Named: '+m.queen,'Revealed to '+myName);
+      addPuLog('sc-my-pu-log','👑','Named by '+oppName+': '+m.queen);
+      turn=m.newTurn;
+      resetCard();
+      $('reveal-queen-name').textContent=m.queen;
+      $('reveal-queen-sub').textContent=oppName+" confirmed she's one of her girls 👑";
+      $('queen-reveal-modal').classList.add('open');SFX.reveal();
+      break;
+
+    case 'pu-log-add':
+      // Add PU log entry to the OPPONENT's card on my side
+      addPuLog('sc-opp-pu-log',m.icon,m.label,m.answer);
+      break;
+    case 'pu-log-update-ans':
+      addPuLog('sc-opp-pu-log','🔍','"'+m.question+'"',myName+' answered: "'+m.answer+'"');
+      break;
+    case 'guess-update':
+      $('guess-modal').classList.remove('open');
+      $('confirm-modal').classList.remove('open');
+      if(m.guesser===myRole){
+        if(m.correct)pts[myRole]+=3;
+        else{pts[myRole]-=3;wrong[myRole]++;}
+      } else {
+        if(m.correct)pts[opp()]+=3;
+        else{pts[opp()]-=3;wrong[opp()]++;}
+      }
+      turn=m.newTurn;
+      updScores();
+      showGuessResultModal(m.correct, m.guesser, m.gameOver, m.myCategory);
+      break;
+  }
+}
+
+function goSetup(){
+  myReady=false;oppReady=false;myCat='';
+  $('su-mn').textContent=myName;
+  $('su-on').textContent=oppName;
+  $('catinput').value='';$('su-wait').style.display='none';$('lockbtn').style.display='block';
+  document.querySelectorAll('.chip').forEach(c=>c.classList.remove('on'));
+  show('s-setup');
+}
+function pickChip(el,v){document.querySelectorAll('.chip').forEach(c=>c.classList.remove('on'));el.classList.add('on');$('catinput').value=v;}
+function lockCat(){
+  myCat=$('catinput').value.trim();
+  if(!myCat){notif('Choose a category!','#ef4444');return;}
+  myReady=true;$('lockbtn').style.display='none';$('su-wait').style.display='block';
+  send({t:'ready'});notif('Category announced! 🔒','#FF73EA');SFX.lock();checkBothReady();
+}
+function checkBothReady(){
+  if(!myReady||!oppReady)return;
+  if(isHost){turn='host';send({t:'start',turn,totalRounds,currentRound});goGame();}
+}
+
+function goGame(){
+  myAsked={};oppAsked={};wrong={host:0,guest:0};
+  // Apply any round bonus pts then clear them
+  const bonusH=roundBonusPts.host||0, bonusG=roundBonusPts.guest||0;
+  pts={host:bonusH,guest:bonusG};
+  roundBonusPts={host:0,guest:0};
+  if(bonusH||bonusG){
+    const bRole=bonusH>bonusG?'host':'guest';
+    const bName=bRole===myRole?(myName+' (you)'):oppName;
+    setTimeout(()=>{notif('🌟 '+bName+' starts with +5 bonus pts!','#f5c518',4000);SFX.bonus();},600);
+  }
+  // Set names immediately so score cards show correctly
+  $('sc-myname').textContent=myName+' (you)';
+  $('sc-oppname').textContent=oppName||'Opponent';
+  $('sc-myavatar').textContent=myAvatar;
+  $('sc-oppavatar').textContent=oppAvatar;
+  $('sc-mypts').textContent='0';
+  $('sc-opppts').textContent='0';
+  selectedQueen=null;selectedNameQueen=null;puUsedThisTurn=false;
+  $('qsearch').value='';$('ask-submit-btn').disabled=true;
+  $('answer-box').style.display='none';
+  $('sc-mytags').innerHTML='';$('sc-opptags').innerHTML='';
+  $('pu-history-list').innerHTML='';$('pu-history-panel').style.display='none';
+  $('sc-my-pu-log').innerHTML='';$('sc-opp-pu-log').innerHTML='';
+
+  // Round indicator
+  if(totalRounds>1){
+    $('round-indicator').style.display='block';
+    $('round-num').textContent=currentRound;
+    $('round-total').textContent=totalRounds;
+  } else {
+    $('round-indicator').style.display='none';
+  }
+  _emojiIdx=-1; resetCard();updScores();renderGrid();applyTurn();
+  show('s-game');
+  SFX.round_start();
+}
+
+function applyTurn(){
+  const mine=myTurn();
+  setLabel(mine);
+  $('ask-box').style.display=mine?'block':'none';
+  $('answer-box').style.display='none';
+  $('guess-open-btn').disabled=!mine;
+  $('center-playername').textContent=mine?myName:oppName;
+  $('center-avatar').textContent=mine?myAvatar:oppAvatar;
+  resetCard();
+  if(mine){
+    $('qsearch').value='';selectedQueen=null;$('ask-submit-btn').disabled=true;
+    puUsedThisTurn=false;
+    $('pu-used-label').style.display='none';
+    SFX.turn();
+  }
+  updPuButtons();
+  renderGrid();
+}
+
+function setLabel(mine,txt=''){
+  const l=$('turn-label');
+  l.className='turn-label'+(mine?' active':'');
+  l.textContent=txt||(mine?'Your turn! 💅':oppName+' is making a decision...');
+}
+
+function updScores(){
+  $('sc-myname').textContent=myName+' (you)';
+  $('sc-myavatar').textContent=myAvatar;
+  $('sc-oppavatar').textContent=oppAvatar;
+  const myP=pts[myRole]!==undefined?pts[myRole]:0;
+  const oppP=pts[opp()]!==undefined?pts[opp()]:0;
+  $('sc-mypts').textContent=myP;
+  $('sc-opppts').textContent=oppP;
+  $('sc-oppname').textContent=oppName||'Opponent';
+  $('gm-wrong').textContent=wrong[myRole]||0;
+
+  updPuButtons();
+}
+
+function updPuButtons(){
+  const mine=myTurn();
+  const canClarify=mine&&!puUsedThisTurn&&pts[myRole]>=2;
+  const canName=mine&&!puUsedThisTurn&&pts[myRole]>=3;
+  $('pu-clarify-btn').disabled=!canClarify;
+  $('pu-name-btn').disabled=!canName;
+}
+
+function addTag(elId,name,ans,comment=''){
+  const t=document.createElement('div');
+  t.style.cssText='display:inline-block';
+  const tag=document.createElement('span');
+  tag.className='qtag '+ans;
+  tag.textContent=(ans==='yes'?'✅':'❌')+' '+name;
+  t.appendChild(tag);
+  if(comment){
+    const c=document.createElement('div');
+    c.style.cssText='font-size:10px;color:var(--muted);margin-top:2px;font-style:italic';
+    c.textContent='"'+comment+'"';
+    t.appendChild(c);
+  }
+  $(elId).appendChild(t);
+}
+
+function renderGrid(){
+  const s=$('qsearch').value.toLowerCase(),g=$('qgrid');g.innerHTML='';
+  QUEENS.filter(([n])=>n.toLowerCase().includes(s)).forEach(([name,season])=>{
+    const iAsked=myAsked.hasOwnProperty(name);   // I asked this queen
+    const theyAsked=oppAsked.hasOwnProperty(name); // Opponent asked this queen
+    const b=document.createElement('button');
+    let cls='qpill s'+season;
+    if(iAsked) cls+=myAsked[name]==='yes'?' asked-yes':' asked-no';
+    else if(theyAsked) cls+=' opp-asked'; // faded differently, still clickable
+    b.className=cls;
+    b.disabled=iAsked||!myTurn(); // only disabled if I asked it, or not my turn
+    b.innerHTML='<span class="spill">S'+season+'</span>'+name;
+    b.onclick=()=>selectQueen(name);
+    if(selectedQueen===name)b.classList.add('selected-queen');
+    g.appendChild(b);
+  });
+}
+
+function selectQueen(name){
+  if(!myTurn())return;
+  selectedQueen=name;
+  $('ask-submit-btn').disabled=false;
+  SFX.select();
+  const q=QUEENS.find(([n])=>n===name);
+  setCardFront(name,true,q?q[1]:null);
+  renderGrid();
+}
+
+function submitAsk(){
+  if(!selectedQueen||!myTurn())return;
+  const q=selectedQueen;
+  const qdata=QUEENS.find(([n])=>n===q);
+  SFX.ask();
+  send({t:'ask',queen:q,season:qdata?qdata[1]:null});
+  setLabel(false,oppName+' is making a decision...');
+  $('ask-box').style.display='none';
+  $('qsearch').value='';selectedQueen=null;$('ask-submit-btn').disabled=true;
+}
+
+// Responder answers YES or NO
+// RULE: turn ALWAYS goes to the asker's opponent (= me, the responder) after an ask
+function replyToAsk(yes){
+  if(yes) SFX.yes(); else SFX.no();
+  const queen=$('ans-queen').textContent;
+  const ans=yes?'yes':'no';
+  const comment=$('ans-comment').value.trim();
+  $('answer-box').style.display='none';
+  $('ans-comment').value='';
+  const newTurn=myRole;
+  send({t:'update',queen,ans,asker:opp(),newTurn,comment});
+  oppAsked[queen]=ans;
+  addTag('sc-opptags',queen,ans,comment);
+  if(yes)pts[opp()]++;
+  turn=myRole;
+  updScores();renderGrid();
+  applyTurn();
+  notif(yes?'You said YES — +1 pt for them':'You said NO — your turn!',yes?'#22c55e':'#ef4444');
+}
+
+function openGuessModal(){if(!myTurn())return;$('guess-inp').value='';$('guess-modal').classList.add('open');SFX.pop();}
+function closeGuessModal(){$('guess-modal').classList.remove('open');SFX.click();}
+function submitGuess(){
+  const g=$('guess-inp').value.trim();if(!g)return;
+  SFX.guess_submit();
+  send({t:'guess',guess:g});
+  $('guess-modal').classList.remove('open');
+  setLabel(false,oppName+" is making a decision...");
+  $('ask-box').style.display='none';
+  $('guess-open-btn').disabled=true;
+}
+
+// Confirmer answers correct or wrong
+function replyToGuess(correct){
+  $('confirm-modal').classList.remove('open');
+  if(correct) SFX.yes(); else SFX.no();
+  const guesser=opp();
+  const newTurn=myRole;
+  let gameOver=false;
+  if(correct){
+    pts[guesser]+=3;updScores();
+    gameOver=true;
+  } else {
+    pts[guesser]-=3;wrong[guesser]++;updScores();
+    if(wrong[guesser]>=3)gameOver=true;
+  }
+  send({t:'guess-update',correct,guesser,newTurn,gameOver,myCategory:myCat});
+  turn=newTurn;
+  showGuessResultModal(correct, guesser, gameOver, myCat);
+}
+
+// ── Power-up helpers ────────────────────────────────────────────────────────
+let selectedNameQueen=null;
+
+function addPuLog(elId, icon, label, answer=''){
+  const el=$(elId);
+  const d=document.createElement('div');
+  d.className='pu-log-entry';
+  d.innerHTML=icon+' <span class="pu-log-q">'+label+'</span>'+(answer?'<br><span class="pu-log-a">↳ '+answer+'</span>':'');
+  el.appendChild(d);
+}
+
+function addPuHistory(icon,who,detail,ans=''){
+  const panel=$('pu-history-panel');
+  panel.style.display='block';
+  const d=document.createElement('div');
+  d.className='pu-entry';
+  d.innerHTML=icon+' <span class="pu-who">'+who+'</span>: '+detail+(ans?'<br><span class="pu-ans">↳ '+ans+'</span>':'');
+  $('pu-history-list').prepend(d);
+}
+
+function usePowerup(type){
+  if(!myTurn()||puUsedThisTurn){notif('One power-up per turn, babe!','#ef4444');SFX.error();return;}
+  const cost=type==='clarify'?2:3;
+  if(pts[myRole]<cost){notif('No coins, no power-up! Need '+cost+' pts 💸','#ef4444');SFX.error();return;}
+  pts[myRole]-=cost;
+  puUsedThisTurn=true;
+  updScores();
+  SFX.powerup();
+  $('pu-used-label').style.display='block';
+  if(type==='clarify'){
+    $('pu-clarify-input').value='';
+    $('clarify-send-modal').classList.add('open');
+    setTimeout(()=>$('pu-clarify-input').focus(),100);
+  } else {
+    send({t:'pu-name-req'});
+    // Show waiting modal
+    $('pu-waiting-icon').textContent='👑';
+    $('pu-waiting-title').textContent='Waiting for '+oppName+'...';
+    $('pu-waiting-sub').textContent="Silence! "+oppName+" is preparing her reveal...";
+    $('pu-waiting-modal').classList.add('open');
+  }
+}
+
+function sendClarifyQ(){
+  const q=$('pu-clarify-input').value.trim();
+  if(!q){notif('Spill the question first!','#ef4444');SFX.error();return;}
+  SFX.ask();
+  send({t:'pu-clarify-req',question:q});
+  $('clarify-send-modal').classList.remove('open');
+  $('pu-waiting-icon').textContent='🔍';
+  $('pu-waiting-title').textContent='Question sent!';
+  $('pu-waiting-sub').textContent='"'+q+'" — waiting for '+oppName+' to answer...';
+  $('pu-waiting-modal').classList.add('open');
+  // Don't add to history yet — will be added with answer when it arrives
+}
+
+function sendClarifyAnswer(){
+  const a=$('clarify-answer-input').value.trim();
+  if(!a){notif('Give her an answer!','#ef4444');SFX.error();return;}
+  SFX.ping();
+  const q=$('clarify-q-display').textContent.replace(/"/g,'');
+  send({t:'pu-clarify-ans',answer:a,question:q});
+  $('clarify-answer-modal').classList.remove('open');
+  $('clarify-answer-input').value='';
+  addPuHistory('🔍',oppName,'Asked: "'+q+'"',myName+' answered: "'+a+'"');
+  addPuLog('sc-opp-pu-log','🔍','Asked: "'+q+'"',myName+' answered: "'+a+'"');
+  notif('Tea delivered! ☕','#FF73EA');
+}
+
+function renderNameGrid(){
+  const s=$('name-queen-search').value.toLowerCase(),g=$('name-queen-grid');g.innerHTML='';
+  QUEENS.filter(([n])=>n.toLowerCase().includes(s)).forEach(([name,season])=>{
+    // Only disable queens the BUYER already knows about
+    // From namer's perspective: buyer = opp(), their asks are in oppAsked
+    const buyerKnows=oppAsked.hasOwnProperty(name);
+    const b=document.createElement('button');
+    b.className='qpill s'+season+(selectedNameQueen===name?' selected-queen':buyerKnows?' asked-no':'');
+    b.disabled=buyerKnows;
+    b.innerHTML='<span class="spill">S'+season+'</span>'+name;
+    b.onclick=()=>{
+      if(buyerKnows)return;
+      selectedNameQueen=name;
+      $('name-queen-selected').textContent=name;
+      $('name-queen-confirm').disabled=false;
+      SFX.select();
+      renderNameGrid();
+    };
+    g.appendChild(b);
+  });
+}
+
+function sendNamedQueen(){
+  if(!selectedNameQueen)return;
+  const q=selectedNameQueen;
+  const newTurn=opp(); // buyer's turn after naming
+  send({t:'pu-name-ans',queen:q,newTurn});
+  $('name-queen-modal').classList.remove('open');
+  selectedNameQueen=null;
+  $('name-queen-selected').textContent='none';
+  $('name-queen-confirm').disabled=true;
+  // Add queen to OPP score card on MY side (they asked)
+  oppAsked[q]='yes'; // mark as known so she's blocked in future name pickers
+  addTag('sc-opptags',q,'yes');
+  addPuHistory('👑',myName,'Named: '+q,'Revealed to '+oppName);
+  addPuLog('sc-opp-pu-log','👑','Named by '+myName+': '+q);
+  SFX.reveal();
+  notif("She's been named! 👑",'#ff3d7f');
+  turn=newTurn;
+  resetCard();
+  applyTurn();
+}
+
+function closeReveal(){
+  $('queen-reveal-modal').classList.remove('open');
+  SFX.ping();
+  applyTurn();
+}
+
+function showPuNotif(html,col='#7c3aed'){
+  let e=document.createElement('div');
+  e.className='notif';e.innerHTML=html;
+  e.style.cssText=`background:${col};color:#fff;max-width:340px;white-space:normal;text-align:center;line-height:1.5;`;
+  document.body.appendChild(e);
+  setTimeout(()=>e.remove(),7000);
+}
+
+function showGuessResultModal(correct, guesser, gameOver, revealedCat=''){
+  const iMeGuesser = guesser===myRole;
+
+  if(gameOver){
+    // Game over — skip the modal entirely, go straight to round/end screen
+    if(correct){
+      if(iMeGuesser){ notif('🎉 You clocked it!','#22c55e',2500); SFX.correct(); }
+      else { notif('😬 '+oppName+' clocked your category!','#ef4444',2500); SFX.wrong(); }
+    } else {
+      // 3 wrong guesses
+      if(iMeGuesser){ notif('💀 3 wrong guesses — sashay away!','#ef4444',2500); SFX.wrong(); }
+      else { notif('😮 '+oppName+' ran out of guesses — your win!','#22c55e',2500); SFX.yes(); }
+    }
+    setTimeout(()=>{
+      if(totalRounds>1&&currentRound<totalRounds) showRoundEnd();
+      else showEnd();
+    }, 500);
+    return;
+  }
+
+  // Non-game-over: show modal for wrong-guess feedback only
+  $('gr-emoji').textContent = iMeGuesser ? '💀' : '😮';
+  $('gr-title').textContent = '-3 pts!';
+  $('gr-title').style.color = 'var(--red)';
+  if(iMeGuesser) SFX.wrong(); else SFX.yes();
+  $('gr-sub').textContent = iMeGuesser
+    ? 'Missed the mark, hun! -3 points. Shake it off!'
+    : (oppName+' missed the mark — -3 points. Your turn! 💅');
+  pendingGuessResult={gameOver};
+  $('guess-result-modal').classList.add('open');
+}
+
+function closeGuessResult(){
+  $('guess-result-modal').classList.remove('open');
+  applyTurn();
+}
+
+function showRoundEnd(){
+  const myP=pts[myRole]||0, oppP=pts[opp()]||0;
+  const iWonRound=myP>oppP||(myP===oppP&&(wrong[myRole]||0)<(wrong[opp()]||0));
+  const winnerRole=iWonRound?myRole:opp();
+  roundWins[winnerRole]++;
+  roundBonusPts={host:0,guest:0};
+  roundBonusPts[winnerRole]=5;
+  const roundJustDone=currentRound;
+  currentRound++;
+
+  $('re-emoji').textContent=iWonRound?'🎉':'😢';
+  $('re-title').textContent='Round '+roundJustDone+': '+(iWonRound?'You Win!':oppName+' Wins!');
+  $('re-cat-reveal').textContent='Round '+roundJustDone+' of '+totalRounds+' complete';
+  $('re-sc-me-name').textContent=myName+' (you)';
+  $('re-sc-me-pts').textContent=myP+' pts';
+  $('re-sc-me-wins').textContent=roundWins[myRole]+' round win'+(roundWins[myRole]!==1?'s':'');
+  $('re-sc-opp-name').textContent=oppName;
+  $('re-sc-opp-pts').textContent=oppP+' pts';
+  $('re-sc-opp-wins').textContent=roundWins[opp()]+' round win'+(roundWins[opp()]!==1?'s':'');
+  $('re-sc-me').classList.toggle('winner',iWonRound);
+  $('re-sc-opp').classList.toggle('winner',!iWonRound);
+
+  const bonusNote=iWonRound
+    ?'<div style="font-size:12px;color:#22c55e;font-weight:600;margin-top:8px">+5 bonus pts for Round '+currentRound+' 🌟</div>'
+    :'<div style="font-size:12px;color:var(--muted);margin-top:8px">'+oppName+' gets +5 bonus pts for Round '+currentRound+'</div>';
+  const nextLabel=currentRound<=totalRounds?'Round '+currentRound+' — Let\'s Go! 🎯':'See Final Results 👑';
+  const nextFn=currentRound<=totalRounds?'startNextRound()':'showEnd()';
+  $('re-action').innerHTML='<button class="btn btn-pink" onclick="'+nextFn+'" style="margin-bottom:0">'+nextLabel+'</button>'+bonusNote;
+
+  $('round-end-modal').classList.add('open');
+  if(iWonRound) SFX.win(); else SFX.lose();
+}
+
+function startNextRound(){
+  $('round-end-modal').classList.remove('open');
+  SFX.round_start();
+  myReady=false;oppReady=false;myCat='';
+  if(isHost&&!previewMode) send({t:'next-round'});
+  goSetup();
+}
+
+function showEnd(){
+  const iWon=pts[myRole]>pts[opp()]||(pts[myRole]===pts[opp()]&&wrong[myRole]<wrong[opp()]);
+  $('end-crown').textContent=iWon?'😌':'😔';
+  $('end-title').textContent=iWon?'Condragulations, you just clocked it 😌':'You flopped 😔';
+  $('end-sub').textContent=iWon
+    ?''
+    :'One flop is not a sentence. Ask '+oppName+' to a rematch!';
+  $('end-n1').textContent=myName+' (you)';$('end-p1').textContent=pts[myRole]+' pts';
+  $('end-n2').textContent=oppName;$('end-p2').textContent=pts[opp()]+' pts';
+  if(iWon){$('end-sc1').classList.add('winner');}else{$('end-sc2').classList.add('winner');}
+  if(iWon) SFX.win(); else SFX.lose();
+  show('s-end');
+}
+
+function anotherRound(){
+  SFX.round_start();
+  pts={host:0,guest:0};wrong={host:0,guest:0};
+  currentRound=1;roundWins={host:0,guest:0};roundBonusPts={host:0,guest:0};
+  myReady=false;oppReady=false;myCat='';
+  $('end-sc1').classList.remove('winner');$('end-sc2').classList.remove('winner');
+  if(isHost&&!previewMode){
+    send({t:'another-round'});
+  }
+  goSetup();
+}
+
+// ── Sound Effects (Web Audio API — no files needed) ──────────────────────────
+const AudioCtx = window.AudioContext || window.webkitAudioContext;
+let audioCtx = null;
+
+function getCtx() {
+  if (!audioCtx) audioCtx = new AudioCtx();
+  // Resume context — required on iOS/iPadOS after user gesture
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  return audioCtx;
+}
+
+// iOS / iPadOS unlock: prime AudioContext on every tap/pointer so sounds work
+function _unlockAudio() {
+  if (!audioCtx) audioCtx = new AudioCtx();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+document.addEventListener('touchstart',  _unlockAudio, {passive: true});
+document.addEventListener('pointerdown', _unlockAudio, {passive: true});
+
+function playTone(frequency, type, duration, volume=0.3, delay=0) {
+
+  try {
+    const ctx = getCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.type = type;
+    osc.frequency.setValueAtTime(frequency, ctx.currentTime + delay);
+    gain.gain.setValueAtTime(volume, ctx.currentTime + delay);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + delay + duration);
+    osc.start(ctx.currentTime + delay);
+    osc.stop(ctx.currentTime + delay + duration);
+  } catch(e) {}
+}
+
+function playNoise(duration, volume=0.15) {
+  try {
+    const ctx = getCtx();
+    const bufSize = ctx.sampleRate * duration;
+    const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+    const source = ctx.createBufferSource();
+    const gain = ctx.createGain();
+    source.buffer = buf;
+    source.connect(gain);
+    gain.connect(ctx.destination);
+    gain.gain.setValueAtTime(volume, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+    source.start();
+  } catch(e) {}
+}
+
+const SFX = {
+  // Asking a queen — soft shimmer
+  ask() {
+    playTone(440, 'sine', 0.08, 0.15);
+    playTone(600, 'sine', 0.06, 0.1,  0.06);
+    playTone(750, 'sine', 0.04, 0.07, 0.1);
+  },
+  // YES — ascending chime with extra bounce
+  yes() {
+    playTone(523,  'sine', 0.12, 0.22);
+    playTone(659,  'sine', 0.12, 0.22, 0.1);
+    playTone(784,  'sine', 0.12, 0.22, 0.2);
+    playTone(1047, 'sine', 0.14, 0.18, 0.3);
+  },
+  // NO — low thud + rattle
+  no() {
+    playTone(200, 'triangle', 0.15, 0.22);
+    playTone(150, 'triangle', 0.12, 0.18, 0.1);
+    playNoise(0.08, 0.06);
+  },
+  // Correct guess — full fanfare
+  correct() {
+    [523,659,784,1047,1319].forEach((f,i) => playTone(f, 'sine', 0.22, 0.28, i*0.09));
+  },
+  // Wrong guess — descending fail + noise hit
+  wrong() {
+    playTone(400, 'sawtooth', 0.1,  0.15);
+    playTone(300, 'sawtooth', 0.1,  0.15, 0.1);
+    playTone(200, 'sawtooth', 0.15, 0.15, 0.2);
+    playNoise(0.06, 0.08);
+  },
+  // Modal open — pop
+  pop() {
+    playTone(800,  'sine', 0.06, 0.15);
+    playTone(1000, 'sine', 0.04, 0.1, 0.05);
+  },
+  // Button click — tick
+  click() {
+    playTone(1200, 'sine', 0.04, 0.1);
+  },
+  // Queen pill selected — soft pluck
+  select() {
+    playTone(880,  'sine', 0.05, 0.12);
+    playTone(1100, 'sine', 0.04, 0.08, 0.04);
+  },
+  // Your turn starts — attention ping
+  turn() {
+    playTone(660,  'sine', 0.07, 0.18);
+    playTone(880,  'sine', 0.09, 0.2,  0.08);
+    playTone(1100, 'sine', 0.06, 0.15, 0.18);
+  },
+  // Blocked action — buzz
+  error() {
+    playTone(180, 'sawtooth', 0.08, 0.2);
+    playTone(160, 'sawtooth', 0.1,  0.18, 0.07);
+  },
+  // Queen revealed — sparkle cascade
+  reveal() {
+    [1047,1319,1568,1760].forEach((f,i) => playTone(f, 'sine', 0.15, 0.2, i*0.07));
+  },
+  // Someone joined — tada
+  joined() {
+    playTone(392, 'sine', 0.08, 0.2);
+    playTone(523, 'sine', 0.08, 0.2,  0.1);
+    playTone(659, 'sine', 0.12, 0.2,  0.18);
+    playTone(784, 'sine', 0.1,  0.2,  0.28);
+  },
+  // Power-up used — magic whoosh
+  powerup() {
+    playTone(400,  'sine', 0.06, 0.1);
+    playTone(600,  'sine', 0.07, 0.13, 0.06);
+    playTone(800,  'sine', 0.07, 0.13, 0.12);
+    playTone(1000, 'sine', 0.08, 0.13, 0.18);
+    playTone(1200, 'sine', 0.06, 0.1,  0.25);
+  },
+  // Lock category — satisfying confirm
+  lock() {
+    playTone(523, 'sine', 0.08, 0.2);
+    playTone(659, 'sine', 0.1,  0.2,  0.1);
+    playTone(784, 'sine', 0.08, 0.15, 0.22);
+  },
+  // Round / game start — dramatic three-hit buildup
+  round_start() {
+    playTone(330, 'triangle', 0.1,  0.2);
+    playTone(440, 'triangle', 0.1,  0.22, 0.12);
+    playTone(550, 'sine',     0.2,  0.28, 0.26);
+    playTone(660, 'sine',     0.25, 0.3,  0.42);
+  },
+  // Bonus pts awarded — golden shimmer
+  bonus() {
+    [784,988,1175,1568].forEach((f,i) => playTone(f,'sine',0.18,0.25,i*0.07));
+    setTimeout(()=>playTone(1760,'sine',0.2,0.2),350);
+  },
+  // Game over win — big victory fanfare
+  win() {
+    [523,659,784,659,784,1047,1319].forEach((f,i) => playTone(f,'sine',0.22,0.32,i*0.11));
+  },
+  // Game over lose — sad trombone + noise
+  lose() {
+    [400,350,300,250,200].forEach((f,i) => playTone(f,'sawtooth',0.18,0.2,i*0.14));
+    playNoise(0.12, 0.06);
+  },
+  // Short confirmation ping — modal close, copy, answer sent
+  ping() {
+    playTone(1320, 'sine', 0.05, 0.14);
+    playTone(1760, 'sine', 0.04, 0.1, 0.05);
+  },
+  // Dramatic category guess submit — builds up then hits
+  guess_submit() {
+    playTone(220, 'sine',     0.06, 0.15);
+    playTone(330, 'sine',     0.07, 0.18, 0.06);
+    playTone(440, 'sine',     0.08, 0.22, 0.13);
+    playTone(660, 'sine',     0.12, 0.28, 0.22);
+    playTone(880, 'triangle', 0.18, 0.3,  0.34);
+    playNoise(0.05, 0.12);
+  },
+  // Subtle screen-transition whoosh
+  swipe() {
+    playTone(600,  'sine', 0.04, 0.07);
+    playTone(800,  'sine', 0.04, 0.06, 0.04);
+    playTone(1000, 'sine', 0.03, 0.05, 0.08);
+  }
+};
+</script>
+
+</body>
+</html>
